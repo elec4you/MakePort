@@ -41,8 +41,8 @@ hr{border:0;border-top:1px solid var(--line);margin:0 0 22px}
 .btn.dng{color:var(--red);border-color:var(--red)}
 .btn[disabled]{opacity:.5;cursor:wait}
 #printBtn{margin-top:auto}
-#addBtn{position:fixed;right:22px;bottom:22px;box-shadow:0 0 22px #22e6ff55;padding:12px 20px;display:none}
-.admin #addBtn{display:block}
+#addBtn,#vidBtn{position:fixed;right:22px;bottom:22px;box-shadow:0 0 22px #22e6ff55;padding:12px 20px;display:none}
+.admin #addBtn,.admin #vidBtn{display:block}
 dialog{background:#0a1730;color:var(--tx);border:1px solid var(--cy);border-radius:16px;padding:22px;width:min(480px,92vw);box-shadow:0 0 40px #22e6ff40}
 dialog::backdrop{background:#000b}
 dialog h4{margin:0 0 12px;font-size:19px;color:var(--cy)}
@@ -71,7 +71,7 @@ h2{font-size:26px}
 #print{display:none}
 @media print{
 body{display:block;background:#fff;color:#000;font-size:12pt}
-aside,main,#addBtn,dialog{display:none!important}
+aside,main,#addBtn,#vidBtn,dialog{display:none!important}
 #print{display:block}
 #print h1{font:800 26pt Orbitron,sans-serif;margin:0 0 4pt}
 #print h2{font-size:16pt;margin:18pt 0 8pt;border-bottom:2px solid #000;padding-bottom:3pt;break-after:avoid}
@@ -80,6 +80,13 @@ aside,main,#addBtn,dialog{display:none!important}
 #print h3{font-size:13pt;margin:0 0 2pt}
 #print p{margin:0 0 3pt;white-space:pre-wrap}
 }
+.card .play{padding:0;position:relative;cursor:pointer}
+.play::after{content:"▶";position:absolute;inset:0;display:grid;place-items:center;font-size:52px;color:#fff;text-shadow:0 0 18px #000;pointer-events:none}
+#vidBtn{bottom:78px}
+.bar{height:8px;border-radius:6px;background:#06101f;border:1px solid #1b4a63;overflow:hidden;margin-top:12px;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--cy);transition:width .2s}
+#dBrowser p{margin:0 0 6px;color:var(--tx);font-size:15px}
+#dBrowser .btn{display:block;width:100%;margin-top:10px}
 </style>
 </head>
 <body>
@@ -98,6 +105,7 @@ aside,main,#addBtn,dialog{display:none!important}
   <section id="gallery" aria-live="polite"></section>
 </main>
 <button class="btn pri" id="addBtn">+ เพิ่มผลงาน</button>
+<button class="btn pri" id="vidBtn">+ อัปโหลดวิดีโอ</button>
 
 <dialog id="dLogin">
   <h4>เข้าสู่ระบบ Admin</h4>
@@ -120,6 +128,30 @@ aside,main,#addBtn,dialog{display:none!important}
   <input id="vid" type="url" placeholder="https://youtu.be/...">
   <p class="msg" id="addMsg"></p>
   <div class="row"><button class="btn" data-close>ยกเลิก</button><button class="btn pri" id="addGo">บันทึกผลงาน</button></div>
+</dialog>
+
+<dialog id="dVid">
+  <h4>อัปโหลดวิดีโอ</h4>
+  <p class="msg" id="vFor"></p>
+  <label for="vf">ไฟล์วิดีโอ (MP4 ไม่เกิน 200 MB)</label>
+  <input id="vf" type="file" accept="video/*">
+  <label for="vt">ชื่อผลงาน</label>
+  <input id="vt" maxlength="120">
+  <label for="vc">รายละเอียด: สิ่งที่ทำ / ปัญหาที่เจอและวิธีแก้ / สิ่งที่ได้เรียนรู้</label>
+  <textarea id="vc" maxlength="1500"></textarea>
+  <div class="bar" id="vbar"><i id="vfill"></i></div>
+  <p class="msg" id="vMsg"></p>
+  <div class="row"><button class="btn" id="vCancel">ปิด</button><button class="btn pri" id="vGo">อัปโหลดวิดีโอ</button></div>
+</dialog>
+
+<dialog id="dBrowser">
+  <h4>เปิดเว็บนี้ด้วยเบราว์เซอร์</h4>
+  <p>หน้านี้เปิดอยู่ในเบราว์เซอร์ของแอป (เช่น LINE, Facebook) ซึ่งอาจอัปโหลดรูป เล่นวิดีโอ หรือบันทึก PDF ไม่ได้ แนะนำให้เปิดด้วย Chrome หรือเบราว์เซอร์ของเครื่อง</p>
+  <button class="btn pri" id="bChrome">เปิดด้วย Chrome</button>
+  <button class="btn" id="bOther">เลือกเบราว์เซอร์อื่น</button>
+  <button class="btn" id="bCopy">คัดลอกลิงก์ไปวางในเบราว์เซอร์</button>
+  <button class="btn" id="bStay">ใช้งานต่อในหน้านี้</button>
+  <p class="msg" id="bMsg"></p>
 </dialog>
 
 <dialog id="lb"><img id="lbImg" alt=""></dialog>
@@ -189,7 +221,15 @@ function render() {
   list.forEach(i => {
     const c = document.createElement("article"); c.className = "card";
     const img = new Image(); img.loading = "lazy"; img.alt = i.title; img.src = thumb(i.fileId, 700);
-    img.onclick = () => { $("lbImg").src = thumb(i.fileId, 1600); $("lb").showModal(); };
+    let box = img;
+    if (i.type === "video") {
+      box = document.createElement("div"); box.className = "play"; box.append(img);
+      box.onclick = () => {
+        const f = document.createElement("iframe"); f.className = "yt"; f.style.marginTop = "0"; f.title = i.title;
+        f.allowFullscreen = true; f.allow = "autoplay; fullscreen";
+        f.src = "https://drive.google.com/file/d/" + i.fileId + "/preview"; box.replaceWith(f);
+      };
+    } else img.onclick = () => { $("lbImg").src = thumb(i.fileId, 1600); $("lb").showModal(); };
     const d = document.createElement("div");
     const h = document.createElement("h3"); h.textContent = i.title;
     const p = document.createElement("p"); p.textContent = i.caption;
@@ -213,7 +253,7 @@ function render() {
       };
       d.append(x);
     }
-    c.append(img, d); g.appendChild(c);
+    c.append(box, d); g.appendChild(c);
   });
 }
 
@@ -287,7 +327,10 @@ function buildPrint() {
     list.forEach(i => {
       const a = document.createElement("article"), im = new Image(); im.alt = i.title; im.src = thumb(i.fileId, 1000);
       const h3 = document.createElement("h3"), pp = document.createElement("p");
-      h3.textContent = i.title; pp.textContent = i.caption; a.append(im, h3, pp);
+      h3.textContent = i.title; pp.textContent = i.caption; if (i.type === "video") {
+        const l = document.createElement("p"); l.textContent = "วิดีโอ: https://drive.google.com/file/d/" + i.fileId + "/view";
+        a.append(h3, pp, l);
+      } else a.append(im, h3, pp);
       if (i.video) { const l = document.createElement("p"); l.textContent = "วิดีโอ: https://youtu.be/" + i.video; a.append(l); }
       sec.append(a);
     });
@@ -301,7 +344,91 @@ $("printBtn").onclick = async () => {
   b.disabled = false; window.print();
 };
 
+// ---------- อัปโหลดวิดีโอ (แบ่งส่งทีละก้อนเข้า Google Drive) ----------
+let busy = false, cancelled = false;
+const CH = 6 * 262144; // 1,572,864 ไบต์ ต้องเป็นผลคูณของ 256 KB
+const b64 = blob => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).split(",")[1]);
+  r.onerror = () => no(new Error("อ่านไฟล์ไม่ได้"));
+  r.readAsDataURL(blob);
+});
+$("vidBtn").onclick = () => {
+  if (!busy) {
+    $("vf").value = ""; $("vt").value = ""; $("vc").value = ""; $("vMsg").textContent = "";
+    $("vbar").style.display = "none"; $("vfill").style.width = "0";
+  }
+  $("vFor").textContent = "เพิ่มวิดีโอในเมนู: " + MISSIONS.find(x => x.id === cur).title;
+  $("dVid").showModal();
+};
+$("vCancel").onclick = () => {
+  if (busy) { if (!confirm("ยกเลิกการอัปโหลดวิดีโอ?")) return; cancelled = true; }
+  $("dVid").close();
+};
+$("dVid").oncancel = e => { if (busy) e.preventDefault(); };
+$("vGo").onclick = async () => {
+  const f = $("vf").files[0], m = $("vMsg"), title = $("vt").value.trim(), caption = $("vc").value.trim();
+  const fail = t => { m.className = "msg err"; m.textContent = t; };
+  m.className = "msg";
+  if (!f || !/^video\//.test(f.type)) return fail("เลือกไฟล์วิดีโอก่อน (แนะนำ MP4)");
+  if (f.size > 200 * 1024 * 1024) return fail("ไฟล์ใหญ่เกิน 200 MB ให้ลดขนาดหรืออัปโหลดขึ้น YouTube แล้ววางลิงก์แทน");
+  if (!title) return fail("กรอกชื่อผลงานก่อน");
+  busy = true; cancelled = false; $("vGo").disabled = true; $("vbar").style.display = "block";
+  try {
+    const s = await api({action:"videoStart", password:pw, name:f.name, mime:f.type, size:f.size});
+    if (!s.ok) throw new Error(s.error || "เริ่มอัปโหลดไม่สำเร็จ");
+    let start = 0, res;
+    while (start < f.size) {
+      if (cancelled) throw new Error("ยกเลิกแล้ว");
+      const end = Math.min(start + CH, f.size), data = await b64(f.slice(start, end));
+      for (let n = 1; ; n++) {
+        try {
+          res = await api({action:"videoChunk", password:pw, uri:s.uri, mime:f.type, start, total:f.size, data, mission:cur, title, caption});
+          if (!res.ok) throw new Error(res.error || "ส่งข้อมูลไม่สำเร็จ");
+          break;
+        } catch (e) { if (n >= 3 || cancelled) throw e; await new Promise(r => setTimeout(r, 1500)); }
+      }
+      start = end;
+      const pct = Math.round(start / f.size * 100);
+      $("vfill").style.width = pct + "%"; m.textContent = "กำลังอัปโหลด " + pct + "% (อย่าปิดหน้านี้)";
+    }
+    if (!res || !res.done) throw new Error("อัปโหลดไม่ครบ ลองใหม่อีกครั้ง");
+    items.push(res.item); $("dVid").close(); render();
+  } catch (e) { fail(e.message || "อัปโหลดไม่สำเร็จ"); }
+  busy = false; $("vGo").disabled = false;
+};
+
 render(); load();
+
+// ---------- เปิดใน Chrome เมื่ออยู่ในเบราว์เซอร์ของแอป (LINE, Facebook ฯลฯ) ----------
+(function () {
+  const ua = navigator.userAgent, url = location.href.split("#")[0];
+  const android = /Android/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua);
+  const inApp = /\bLine\/|FBAN|FBAV|FB_IAB|Instagram|Messenger|MicroMessenger|TikTok|Twitter|Snapchat|; wv\)/i.test(ua);
+  if (!inApp) return; // เบราว์เซอร์ปกติ (Chrome, Safari, Edge, Firefox) ไม่ยุ่ง
+  const path = location.host + location.pathname + location.search;
+  const chromeUrl = () => android
+    ? "intent://" + path + "#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=" + encodeURIComponent(url + "#nochrome") + ";end"
+    : "googlechromes://" + url.replace(/^https?:\/\//, "");
+  const dlg = $("dBrowser"), msg = $("bMsg");
+  const ask = () => { if (!dlg.open) dlg.showModal(); };
+  $("bChrome").onclick = () => { location.href = chromeUrl(); setTimeout(() => { if (!document.hidden) msg.textContent = "ถ้าไม่เปิด แสดงว่าเครื่องนี้ไม่มี Chrome ให้ลอง \"เลือกเบราว์เซอร์อื่น\" หรือคัดลอกลิงก์"; }, 1500); };
+  $("bOther").onclick = () => {
+    if (android) location.href = "intent://" + path + "#Intent;scheme=https;action=android.intent.action.VIEW;end";
+    else msg.textContent = "แตะปุ่มเมนู (⋯ หรือไอคอนเข็มทิศ) มุมจอ แล้วเลือก \"เปิดใน Safari\" หรือ \"Open in Browser\"";
+  };
+  $("bCopy").onclick = async () => {
+    try { await navigator.clipboard.writeText(url); msg.textContent = "คัดลอกลิงก์แล้ว นำไปวางในเบราว์เซอร์ที่ต้องการ"; }
+    catch (e) { prompt("คัดลอกลิงก์นี้", url); }
+  };
+  $("bStay").onclick = () => dlg.close();
+  let tried = false; try { tried = sessionStorage.getItem("tryChrome") === "1"; } catch (e) {}
+  if (tried || location.hash === "#nochrome" || /openExternalBrowser=1/.test(location.search)) { ask(); return; }
+  try { sessionStorage.setItem("tryChrome", "1"); } catch (e) {}
+  if (/\bLine\//i.test(ua)) { location.replace(url + (url.includes("?") ? "&" : "?") + "openExternalBrowser=1"); return; }
+  location.href = chromeUrl();
+  setTimeout(() => { if (!document.hidden) ask(); }, 1500);
+})();
 </script>
 </body>
 </html>
